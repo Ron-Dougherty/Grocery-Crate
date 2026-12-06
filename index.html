@@ -729,10 +729,26 @@
   }
   function tryParseFirebaseConfigLiteral(text){
     try{
-      var cleaned = text.trim()
-        .replace(/^(const|var|let)\s+\w+\s*=\s*/, '')
-        .replace(/;\s*$/, '');
-      var obj = new Function('return (' + cleaned + ')')();
+      // Pull out just the {...} object literal, ignoring anything around it:
+      // import lines, comments, "const firebaseConfig =", trailing semicolons,
+      // or other code — this handles pasting the whole snippet Firebase gives you.
+      // Prefer the "{" that follows an "=" (the actual config assignment) so an
+      // "import { initializeApp } from ..." line above it isn't picked instead.
+      var str = text.trim();
+      var eqMatch = /=\s*\{/.exec(str);
+      var start = eqMatch ? (eqMatch.index + eqMatch[0].length - 1) : str.indexOf('{');
+      if(start === -1) return null;
+      var depth = 0, end = -1;
+      for(var i = start; i < str.length; i++){
+        if(str[i] === '{') depth++;
+        else if(str[i] === '}'){
+          depth--;
+          if(depth === 0){ end = i; break; }
+        }
+      }
+      if(end === -1) return null;
+      var objLiteral = str.slice(start, end + 1);
+      var obj = new Function('return (' + objLiteral + ')')();
       if(obj && typeof obj === 'object' && obj.apiKey) return obj;
     }catch(e){}
     return null;
